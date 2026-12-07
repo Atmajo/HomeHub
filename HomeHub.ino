@@ -38,7 +38,7 @@ const int   LAPTOP_PORT = 8765;            // must match laptop_controller.py
 // Give each one a fixed IP (DHCP reservation in your router) so it never changes.
 struct WledDevice { const char* name; const char* ip; };
 const WledDevice WLED_DEVICES[] = {
-  { "Monitor strip", "192.168.1.15" },
+  { "WLED strip", "192.168.0.50" },
   // { "Desk strip", "192.168.0.51" },
 };
 
@@ -174,6 +174,38 @@ void sendToWiz(const String& ip, const String& params) {
 }
 
 
+// WiZ: ask one bulb for its current state (on/off, brightness, colour).
+// Returns the bulb's JSON reply, or "" if it did not answer.
+String readWizState(const String& ip) {
+  IPAddress address;
+  address.fromString(ip);
+
+  while (udp.parsePacket() > 0) { while (udp.read() >= 0) {} }   // drop old replies
+
+  for (int attempt = 0; attempt < 2; attempt++) {                // UDP can drop: try twice
+    udp.beginPacket(address, WIZ_PORT);
+    udp.print("{\"method\":\"getPilot\",\"params\":{}}");
+    udp.endPacket();
+
+    unsigned long start = millis();
+    while (millis() - start < 700) {
+      int size = udp.parsePacket();
+      if (size > 0) {
+        if (udp.remoteIP() == address) {
+          String reply;
+          reply.reserve(size + 1);
+          while (udp.available()) reply += (char)udp.read();
+          return reply;
+        }
+        while (udp.read() >= 0) {}                               // someone else's reply
+      }
+      delay(5);
+    }
+  }
+  return "";
+}
+
+
 // Runtime laptop IP — seeded from the config constant above
 String laptopIPRuntime;
 
@@ -257,10 +289,19 @@ void handleScan() {
 // GET /api/wiz?ip=...&on=1      (on / off)
 //            ?ip=...&bri=50     (brightness 10-100)
 //            ?ip=...&color=ff8800
+//            ?ip=...&get=state  (read current state)
 void handleWiz() {
   String ip = server.arg("ip");
   if (!isValidIP(ip)) {
     server.send(400, "text/plain", "Bad IP address");
+    return;
+  }
+
+  // GET /api/wiz?ip=...&get=state  ->  the bulb's current state, as JSON
+  if (server.hasArg("get")) {
+    String reply = readWizState(ip);
+    if (reply.length() > 0) server.send(200, "application/json", reply);
+    else server.send(504, "application/json", "{\"error\":\"Light did not respond\"}");
     return;
   }
 

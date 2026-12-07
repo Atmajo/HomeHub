@@ -143,6 +143,9 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
   input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
   input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
 
+  .device.offline { opacity: 0.55; }
+  .device.offline .ip { color: var(--error); }
+
   /* ---------- extra controls (WLED / HyperHDR) ---------- */
   .more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 2px; }
   .more summary {
@@ -345,8 +348,15 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
   // ---------- one card per light ----------
   // kind: 'wiz' or 'wled'.  WiZ brightness is 10–100, WLED is 1–255.
 
+  // Dim a card and say so when its device stops answering.
+  function setOnline(card, ip, ok) {
+    card.classList.toggle('offline', !ok);
+    card.querySelector('.ip').textContent = ok ? ip : ip + ' · not responding';
+  }
+
+  // WiZ card. The hub can only fire UDP at a bulb, so after every change the
+  // card asks the bulb for its real state and shows that.
   function lightCard(kind, ip, name) {
-    const isWiz = (kind === 'wiz');
     const card = document.createElement('div');
     card.className = 'device';
     card.innerHTML = `
@@ -359,32 +369,49 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
       </div>
       <div class="controls">
         <svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>
-        <input type="range" aria-label="Brightness"
-               min="${isWiz ? 10 : 1}" max="${isWiz ? 100 : 255}" value="${isWiz ? 100 : 128}">
-        ${isWiz ? '<input type="color" value="#ffffff" aria-label="Colour">' : ''}
+        <input type="range" aria-label="Brightness" min="10" max="100" value="100">
+        <input type="color" value="#ffffff" aria-label="Colour">
       </div>`;
 
     card.querySelector('.name').textContent = name;
     card.querySelector('.ip').textContent = ip;
+    const bri = card.querySelector('input[type=range]');
+    const colour = card.querySelector('input[type=color]');
+
+    const showPower = (on) => {
+      card.querySelectorAll('.power').forEach(b => b.classList.toggle('lit', (b.dataset.on === '1') === on));
+      card.classList.toggle('on', on);
+    };
+
+    async function readState(loud) {
+      try {
+        const j = await (await api(`/api/wiz?ip=${ip}&get=state`)).json();
+        const r = j.result || {};
+        setOnline(card, ip, true);
+        if (typeof r.state === 'boolean') showPower(r.state);
+        if (num(r.dimming) != null) bri.value = Math.max(10, r.dimming);
+        if (num(r.r) != null && num(r.g) != null && num(r.b) != null && (r.r || r.g || r.b)) {
+          colour.value = rgbToHex([r.r, r.g, r.b]);
+        }
+      } catch (e) {
+        setOnline(card, ip, false);
+        if (loud) showStatus(`${name} didn’t confirm the change. Check it’s powered and on IOT_NET.`, true);
+      }
+    }
 
     const send = (setting) =>
-      api(`/api/${kind}?ip=${ip}&${setting}`)
-        .then(() => showStatus(''))
+      api(`/api/wiz?ip=${ip}&${setting}`)
+        .then(() => { showStatus(''); setTimeout(() => readState(true), 800); })
         .catch(() => showStatus(`${name} didn’t respond. Check it’s powered and on IOT_NET.`, true));
 
     card.querySelectorAll('.power').forEach(button => {
-      button.onclick = () => {
-        send('on=' + button.dataset.on);
-        card.querySelectorAll('.power').forEach(b => b.classList.toggle('lit', b === button));
-        card.classList.toggle('on', button.dataset.on === '1');
-      };
+      button.onclick = () => { showPower(button.dataset.on === '1'); send('on=' + button.dataset.on); };
     });
+    bri.onchange = (e) => send('bri=' + e.target.value);
+    colour.onchange = (e) => send('color=' + e.target.value.slice(1));
 
-    card.querySelector('input[type=range]').onchange = (e) => send('bri=' + e.target.value);
-
-    const colour = card.querySelector('input[type=color]');
-    if (colour) colour.onchange = (e) => send('color=' + e.target.value.slice(1));
-
+    card._refresh = () => readState(false);
+    readState(false);
     return card;
   }
 
@@ -462,8 +489,8 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
     }
 
     async function readState() {
-      try { state = await (await api(url + '&get=state')).json(); apply(); }
-      catch (e) { showStatus(`${name} didn’t respond. Check it’s powered and the IP in the hub code is right.`, true); }
+      try { state = await (await api(url + '&get=state')).json(); setOnline(card, ip, true); apply(); }
+      catch (e) { setOnline(card, ip, false); }
     }
 
     // Effect / palette / preset lists are big, so load them only when the section is opened.
@@ -496,6 +523,7 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
     q('ix').onchange  = (e) => send({ seg: [{ ix: +e.target.value }] });
     q('ps').onchange  = (e) => { if (e.target.value !== '') send({ ps: +e.target.value }).then(() => setTimeout(readState, 600)); };
 
+    card._refresh = readState;
     readState();
     return card;
   }
@@ -857,6 +885,8 @@ const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
 
   loadLights();
   loadPlant();
+  // keep every light card in step with the real device (also catches changes made elsewhere)
+  setInterval(() => document.querySelectorAll('#lights .device').forEach(c => c._refresh && c._refresh()), 30000);
   setInterval(loadPlant, 30000);   // refresh plant readings every 30 s
   setInterval(tickPlant, 1000);    // move the countdown every second
 </script>
