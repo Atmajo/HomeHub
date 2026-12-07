@@ -50,6 +50,12 @@ const char* HYPERHDR_NAME = "HyperHDR";
 const char* HYPERHDR_IP   = LAPTOP_IP;     // HyperHDR runs on the laptop, so same IP
 const int   HYPERHDR_PORT = 8090;          // HyperHDR's default JSON API port
 
+// ---- CORS ---------------------------------------------------------
+// Which websites may call the hub's API from a browser.
+// "*" = any page. For tighter security use the exact page address, e.g.
+// "http://iothub.local" or "http://192.168.0.20:5500" (no trailing slash).
+const char* CORS_ORIGIN = "*";
+
 const unsigned long RESCAN_EVERY = 5UL * 60 * 1000;   // look for new WiZ lights every 5 min
 
 // ===============================================================
@@ -401,6 +407,32 @@ void handlePlant() {
 
 
 // ---------------------------------------------------------------
+//  CORS (lets a page served from another address call this hub)
+// ---------------------------------------------------------------
+
+void addCorsHeaders() {
+  server.sendHeader("Access-Control-Allow-Origin",  CORS_ORIGIN);
+  server.sendHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  server.sendHeader("Access-Control-Allow-Headers", "Content-Type");
+  server.sendHeader("Access-Control-Allow-Private-Network", "true");   // public page -> LAN device
+  server.sendHeader("Access-Control-Max-Age", "600");
+}
+
+// Register a route that always carries CORS headers and answers the
+// browser's OPTIONS "preflight" check by itself (POST + JSON triggers one).
+void route(const char* path, void (*handler)()) {
+  server.on(path, HTTP_ANY, [handler]() {
+    addCorsHeaders();
+    if (server.method() == HTTP_OPTIONS) {
+      server.send(204);
+      return;
+    }
+    handler();
+  });
+}
+
+
+// ---------------------------------------------------------------
 //  Setup and main loop
 // ---------------------------------------------------------------
 
@@ -417,15 +449,20 @@ void setup() {
 
   udp.begin(WIZ_PORT + 1);             // our own port, for WiZ replies
 
-  server.on("/",             handlePage);
-  server.on("/laptop",       handleLaptopPage);
-  server.on("/api/laptop",   handleLaptopProxy);
-  server.on("/api/devices",  handleDevices);
-  server.on("/api/scan",     handleScan);
-  server.on("/api/wiz",      handleWiz);
-  server.on("/api/wled",     handleWled);
-  server.on("/api/hyperhdr", handleHyperHDR);
-  server.on("/api/plant",    handlePlant);
+  route("/",             handlePage);
+  route("/laptop",       handleLaptopPage);
+  route("/api/laptop",   handleLaptopProxy);
+  route("/api/devices",  handleDevices);
+  route("/api/scan",     handleScan);
+  route("/api/wiz",      handleWiz);
+  route("/api/wled",     handleWled);
+  route("/api/hyperhdr", handleHyperHDR);
+  route("/api/plant",    handlePlant);
+  server.onNotFound([]() {
+    addCorsHeaders();
+    if (server.method() == HTTP_OPTIONS) server.send(204);
+    else server.send(404, "text/plain", "Not found");
+  });
   server.begin();
 
   findDevices();
