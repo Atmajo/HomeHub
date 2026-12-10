@@ -1,355 +1,894 @@
 #pragma once
 
-// Laptop Remote page, served at GET /laptop
+// The web page the hub shows. Plain HTML + CSS + JavaScript.
+// Uses only system fonts, so it works with no internet at all.
+// Responsive (phone, tablet, desktop) and installable as an app.
+// The app manifest and icons are generated inside this page, so no extra
+// files or routes are needed on the hub.
 //
-// All command buttons POST to /api/laptop on the ESP32 (relative URL).
-// The ESP32 proxies to laptop_controller.py, so the browser needs no direct
-// route to the laptop — works from any network including via port-forward.
-//
-// Layout: four tabs (Media, YouTube, Browser, System). Media and YouTube use a
-// D-pad dial; everything else is a grid of keys. No external fonts/scripts,
-// so it renders fully offline from the ESP32.
+// Visual style matches the Laptop Remote page: deep blue-slate background,
+// marigold accent, drawn icons, rounded keys and a status pill.
 
-const char LAPTOP_HTML[] PROGMEM = R"rawliteral(
+const char DASHBOARD_HTML[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Home hub</title>
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0f1820">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Home hub">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Laptop Remote">
-<title>Laptop Remote</title>
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAACBUlEQVR42u3dwVHDMBCGUWUnJeSUI64wlVAh1EIDJDMBQ7z/vu/MwZbeSAtk4HS5bkv6rrIEgkNwCA7BITgEh+AQHIJDcEhwCA7BITgEh+AQHIJDcAgOwSHBITgEh+AQHIJDcAgOwSE4BIcEh+AQHIJDcAgOwSE4BIfgkOAQHIJDcAgOwSE4BIfgyO7z/cMiwHFXBh9wPDoz+IDj0W3Cx1rrdLluWNzr7bbBQcZCxLXyk4tj7BVTZPABx293eqCPIoMPA+luWztnPi0ynB+jcey+nUN85F8rf7qR2VdMkeEImYjjf3Yu2EeRwcegmeNVW5U3fxQZzo8ROF6+PWE+igw+wmeOA25JwAhSZDhCYnEceQ+6+2h8rXRZ+r73S5HhUaNwtFvupj6KDI8dgqP1iNfu4TsNpDE/X+oyovbAkfdrixY+igwv1RVH8Edpjv9qZfm8YM63soJDcAgOwSE4BIfgkOAQHIJDcAgOwSE4FNF57Js/9UE9f8GYjN2+Hg7BITgkOASH4BAcgkNwCA7BITgEhwSH4BAcgkNwCA7BITgEh6aU/7/s5eQQHIJDcAgOwSE4BIfgsASCQ3AIDsEhOASH4BAcgkNwSHAIDsEhOASH4BAcgkNwCA4JDsEhOASH4BAcgkNwCA7BIcEhOASH4BAcgkPH7Av7qZRxWQzIJwAAAABJRU5ErkJggg==">
+<link rel="manifest" id="manifest">
 <style>
-:root {
-  color-scheme: dark;
-  --bg: #0f1820; --key: #1a2732; --key-hi: #263745; --line: #2e4252;
-  --text: #e9eff3; --muted: #93a6b4;
-  --accent: #ffc857; --on-accent: #231a00;
-  --danger: #ff8080; --on-danger: #2a0505; --ok: #6fe3a8;
-  --sat: env(safe-area-inset-top,0px); --sar: env(safe-area-inset-right,0px);
-  --sab: env(safe-area-inset-bottom,0px); --sal: env(safe-area-inset-left,0px);
-}
-* { box-sizing: border-box; margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; background: var(--bg); overscroll-behavior-y: contain; }
-body {
-  background: radial-gradient(120% 60% at 50% 0%, #17283a 0%, var(--bg) 60%) no-repeat, var(--bg);
-  color: var(--text);
-  font: 1rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
-  min-height: 100dvh;
-  padding: calc(14px + var(--sat)) calc(18px + var(--sar))
-           calc(104px + var(--sab)) calc(18px + var(--sal));
-  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
-}
-.wrap { max-width: 420px; margin: 0 auto; }
-button {
-  -webkit-appearance: none; appearance: none; font: inherit; color: inherit;
-  background: none; border: 0; cursor: pointer; touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
-.i { width: 26px; height: 26px; flex: none; }
+  :root {
+    --bg: #0f1820; --card: #152029; --key: #1a2732; --key-hi: #263745; --line: #2e4252;
+    --text: #e9eff3; --muted: #93a6b4;
+    --accent: #ffc857; --on-accent: #231a00;
+    --ok: #6fe3a8; --error: #ff8080;
+    color-scheme: dark;
+  }
 
-/* header */
-header { display: flex; align-items: center; gap: 12px; }
-.home {
-  display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
-  color: var(--muted); background: var(--key); border: 1px solid var(--line);
-}
-.home:active { background: var(--key-hi); }
-h1 { font-size: 1.25rem; font-weight: 650; letter-spacing: -0.01em; line-height: 1.15; }
-.sub { font-size: 0.78rem; color: var(--muted); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html { -webkit-text-size-adjust: 100%; background: var(--bg); }
+  body {
+    margin: 0; color: var(--text);
+    background: radial-gradient(120% 50% at 50% 0%, #17283a 0%, var(--bg) 60%) no-repeat, var(--bg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    line-height: 1.4; min-height: 100dvh;
+    overscroll-behavior-y: none;
+  }
+  main {
+    max-width: 1040px; margin: 0 auto;
+    padding: calc(18px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right))
+             calc(40px + env(safe-area-inset-bottom)) calc(18px + env(safe-area-inset-left));
+  }
 
-#status {
-  display: flex; align-items: center; gap: 10px; margin: 16px 0 22px;
-  padding: 9px 14px; border-radius: 999px; font-size: 0.88rem; color: var(--muted);
-  background: rgba(26,39,50,.7); border: 1px solid var(--line); overflow-wrap: anywhere;
-}
-#status::before {
-  content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted);
-}
-#status.busy::before { background: var(--accent); }
-#status.ok { color: var(--text); }
-#status.ok::before { background: var(--ok); }
-#status.err { color: var(--danger); border-color: rgba(255,128,128,.5); cursor: pointer; }
-#status.err::before { background: var(--danger); }
+  .i { width: 22px; height: 22px; flex: none; }
+  button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
 
-/* panels */
-.panel { display: flex; flex-direction: column; align-items: center; gap: 22px; }
-.panel[hidden] { display: none; }
-.row { display: grid; gap: 10px; width: 100%; }
-.c2 { grid-template-columns: repeat(2,1fr); }
-.c3 { grid-template-columns: repeat(3,1fr); }
-.c4 { grid-template-columns: repeat(4,1fr); }
+  /* ---------- header ---------- */
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  h1 { font-size: 1.5rem; font-weight: 650; letter-spacing: -0.01em; margin: 0; }
+  h2 { font-size: 0.95rem; color: var(--muted); font-weight: 600; margin: 26px 0 12px; }
 
-/* D-pad dial */
-.dpad {
-  position: relative; width: min(80vw,300px); aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(circle at 50% 30%, var(--key-hi), var(--key) 68%);
-  border: 1px solid var(--line);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.07), 0 22px 44px rgba(0,0,0,.4);
-}
-.dp {
-  position: absolute; width: 32%; height: 32%; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
-  color: var(--text); transition: background .12s, transform .08s;
-}
-.dp .t { font-size: 0.7rem; line-height: 1; color: var(--muted); }
-.dp:active { background: rgba(255,255,255,.1); transform: scale(.93); }
-.dp.u { top: 3%; left: 34%; } .dp.d { bottom: 3%; left: 34%; }
-.dp.l { left: 3%; top: 34%; } .dp.r { right: 3%; top: 34%; }
-.dp.c {
-  top: 33%; left: 33%; width: 34%; height: 34%;
-  background: var(--accent); color: var(--on-accent);
-  box-shadow: 0 6px 22px rgba(255,200,87,.28), inset 0 -3px 0 rgba(0,0,0,.12);
-}
-.dp.c .i { width: 38px; height: 38px; }
-.dp.c:active { background: #f0b83f; transform: scale(.95); }
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px;
+    border-radius: 999px; font-size: 0.9rem; font-weight: 600; text-decoration: none;
+    color: var(--text); background: var(--key); border: 1px solid var(--line);
+    transition: background .12s, transform .08s;
+  }
+  .pill-btn:active { transform: scale(.96); background: var(--key-hi); }
+  .pill-btn.primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); box-shadow: 0 6px 20px rgba(255,200,87,.2); }
+  .pill-btn.primary:active { background: #f0b83f; }
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
-/* keys */
-.k {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px;
-  min-height: 78px; padding: 10px 4px; border-radius: 18px;
-  background: var(--key); border: 1px solid var(--line);
-  font-size: 0.82rem; line-height: 1.15; text-align: center; overflow-wrap: anywhere;
-  transition: background .12s, transform .08s;
-}
-.k .i { width: 24px; height: 24px; }
-.k:active { background: var(--key-hi); transform: scale(.96); }
-.k.danger { color: var(--danger); background: rgba(255,128,128,.08); border-color: rgba(255,128,128,.35); }
-.k.armed { background: var(--danger); color: var(--on-danger); border-color: var(--danger); font-weight: 600; }
-.gap { height: 4px; }
+  #status {
+    display: flex; align-items: center; gap: 10px; margin: 16px 0 0;
+    padding: 9px 14px; border-radius: 999px; font-size: 0.88rem; color: var(--muted);
+    background: rgba(26,39,50,.7); border: 1px solid var(--line); overflow-wrap: anywhere;
+  }
+  #status:empty { display: none; }
+  #status::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+  #status.err { color: var(--error); border-color: rgba(255,128,128,.5); }
+  #status.err::before { background: var(--error); }
 
-/* tab bar */
-nav {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 10;
-  background: rgba(15,24,32,.92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-  border-top: 1px solid var(--line);
-  padding: 8px calc(12px + var(--sar)) calc(8px + var(--sab)) calc(12px + var(--sal));
-}
-nav div { display: grid; grid-template-columns: repeat(4,1fr); gap: 4px; max-width: 420px; margin: 0 auto; }
-.tab {
-  display: flex; flex-direction: column; align-items: center; gap: 3px;
-  padding: 4px 0; font-size: 0.72rem; color: var(--muted);
-}
-.tab .pill { display: grid; place-items: center; width: 56px; height: 30px; border-radius: 15px; transition: background .15s; }
-.tab .i { width: 22px; height: 22px; }
-.tab[aria-selected="true"] { color: var(--accent); font-weight: 600; }
-.tab[aria-selected="true"] .pill { background: rgba(255,200,87,.16); }
+  #install-help {
+    display: none; margin-top: 14px; background: var(--card);
+    border: 1px solid var(--line); border-left: 4px solid var(--accent);
+    border-radius: 16px; padding: 12px 16px;
+  }
+  #install-help.show { display: block; }
+  #install-help p { margin: 0; }
 
-@media (hover:hover) and (pointer:fine) {
-  .k:hover, .home:hover { background: var(--key-hi); }
-  .k.danger:hover { background: rgba(255,128,128,.16); }
-  .dp:hover { background: rgba(255,255,255,.07); }
-  .dp.c:hover { background: #f7c04b; }
-}
-@media (max-width:340px) { .c4 { grid-template-columns: repeat(2,1fr); } }
-@media (prefers-reduced-motion:reduce) { * { transition: none !important; } .k:active, .dp:active { transform: none; } }
+  /* ---------- layout ---------- */
+  /* One column on phones; lights + plant side by side on wider screens. */
+  .layout { display: grid; grid-template-columns: 1fr; column-gap: 24px; }
+  #lights { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+  @media (min-width: 820px) {
+    .layout { grid-template-columns: 1fr 310px; align-items: start; }
+    .layout > aside { position: sticky; top: 20px; }
+  }
+
+  .device {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; padding: 16px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05);
+    transition: border-color .2s, box-shadow .2s;
+  }
+  .device.on {
+    border-color: rgba(255,200,87,.5);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.05), 0 10px 30px rgba(255,200,87,.08);
+  }
+  #lights .note { grid-column: 1 / -1; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .name { font-weight: 600; }
+  .ip { color: var(--muted); font-size: .82rem; }
+
+  /* On / Off segmented switch */
+  .seg { display: flex; padding: 3px; border-radius: 999px; background: var(--key); border: 1px solid var(--line); }
+  .power {
+    min-width: 54px; height: 38px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: none; color: var(--muted); font-weight: 600;
+    transition: background .12s, color .12s;
+  }
+  .power.lit { background: var(--accent); color: var(--on-accent); }
+  .power.lit[data-on="0"] { background: var(--key-hi); color: var(--text); }
+
+  .controls { display: flex; align-items: center; gap: 12px; margin-top: 12px; color: var(--muted); }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; height: 44px;
+    background: transparent; accent-color: var(--accent);
+  }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: var(--key-hi); }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 26px; height: 26px; margin-top: -9px; border: 0; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 2px 8px rgba(0,0,0,.45);
+  }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: var(--key-hi); }
+  input[type=range]::-moz-range-thumb { width: 26px; height: 26px; border: 0; border-radius: 50%; background: var(--accent); }
+
+  input[type=color] {
+    -webkit-appearance: none; appearance: none; flex: none; width: 44px; height: 44px; padding: 0;
+    border: 2px solid var(--line); border-radius: 50%; background: none; overflow: hidden; cursor: pointer;
+  }
+  input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color]::-webkit-color-swatch { border: 0; border-radius: 50%; }
+  input[type=color]::-moz-color-swatch { border: 0; border-radius: 50%; }
+
+  .device.offline { opacity: 0.55; }
+  .device.offline .ip { color: var(--error); }
+
+  /* ---------- extra controls (WLED / HyperHDR) ---------- */
+  .more { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 2px; }
+  .more summary {
+    display: flex; align-items: center; min-height: 44px; cursor: pointer; list-style: none;
+    color: var(--muted); font-size: 0.88rem; font-weight: 600;
+  }
+  .more summary::-webkit-details-marker { display: none; }
+  .more summary::after { content: "+"; margin-left: auto; font-size: 1.3rem; line-height: 1; }
+  .more[open] summary::after { content: "\2212"; }
+  .field, .toggle {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 44px; font-size: 0.9rem; color: var(--muted);
+  }
+  .toggle { color: var(--text); }
+  .field select {
+    flex: 1; max-width: 62%; min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--key); color: var(--text); font: inherit;
+  }
+  .field input[type=range] { max-width: 62%; }
+  .toggle input[type=checkbox] {
+    -webkit-appearance: none; appearance: none; position: relative; flex: none; cursor: pointer;
+    width: 46px; height: 28px; border-radius: 14px; background: var(--key-hi); transition: background .15s;
+  }
+  .toggle input[type=checkbox]::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px;
+    border-radius: 50%; background: var(--text); transition: transform .15s;
+  }
+  .toggle input[type=checkbox]:checked { background: var(--accent); }
+  .toggle input[type=checkbox]:checked::after { transform: translateX(18px); background: var(--on-accent); }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .pill-btn.small { min-height: 40px; padding: 0 14px; font-size: 0.85rem; }
+  #hyper .note { margin-top: 10px; }
+
+  /* ---------- plant card ---------- */
+  .plant dl { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin: 0 0 12px; }
+  .plant dt { color: var(--muted); }
+  .plant dd { margin: 0; font-weight: 600; color: var(--ok); }
+
+  .plant-id { margin-bottom: 10px; }
+  .plant-status {
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 16px; margin-bottom: 14px;
+    background: color-mix(in srgb, var(--ok) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ok) 32%, transparent);
+  }
+  .plant-status.warn {
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  }
+  .plant-status.err {
+    background: color-mix(in srgb, var(--error) 12%, transparent);
+    border-color: color-mix(in srgb, var(--error) 32%, transparent);
+  }
+  .plant-status .ps-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; flex: none; color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+  .plant-status.warn .ps-icon { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+  .plant-status.err .ps-icon { color: var(--error); background: color-mix(in srgb, var(--error) 16%, transparent); }
+  .plant-status .ps-icon .i { width: 24px; height: 24px; }
+  .plant-status .ps-label { font-weight: 700; font-size: 1rem; }
+  .plant-status .ps-sub { font-size: 0.8rem; color: var(--muted); margin-top: 1px; }
+
+  .moisture-bar-wrap { margin-bottom: 14px; }
+  .moisture-bar-wrap .bar-label { display: flex; justify-content: space-between; font-size: 0.82rem; color: var(--muted); margin-bottom: 6px; }
+  .moisture-bar-wrap .bar-label span { font-weight: 600; color: var(--text); }
+  .moisture-bar { height: 10px; border-radius: 5px; background: var(--key-hi); overflow: hidden; }
+  .moisture-bar-fill { height: 100%; border-radius: 5px; background: var(--ok); transition: width 0.4s ease; }
+  .moisture-bar-fill.dry { background: var(--accent); }
+  .moisture-bar-fill.low { background: var(--error); }
+  .bar-hint { font-size: 0.8rem; color: var(--muted); margin-top: 6px; }
+  .bar-hint.low { color: var(--error); }
+
+  .plant-next { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 0.82rem; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .plant-next span { font-weight: 600; color: var(--text); text-align: right; }
+  .plant-next .countdown-active { color: var(--ok); }
+  .plant-next .countdown-sleeping { color: var(--muted); }
+  .plant-foot { margin-top: 6px; font-size: 0.8rem; color: var(--muted); }
+
+  .note { color: var(--muted); margin: 8px 0; }
+
+  @media (hover: hover) and (pointer: fine) {
+    .pill-btn:hover { background: var(--key-hi); }
+    .pill-btn.primary:hover { background: #ffd06e; }
+    .power:not(.lit):hover { color: var(--text); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * { scroll-behavior: auto !important; transition: none !important; }
+    .pill-btn:active { transform: none; }
+  }
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
   <defs>
-    <symbol id="i-prev" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6 5h2v14H6zM20 5v14L9.5 12z"/></symbol>
-    <symbol id="i-next" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></symbol>
-    <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M3 5v14l8-7zM13.5 5H16v14h-2.5zM18.5 5H21v14h-2.5z"/></symbol>
-    <symbol id="i-stop" viewBox="0 0 24 24"><rect fill="currentColor" stroke="none" x="6" y="6" width="12" height="12" rx="2"/></symbol>
-    <symbol id="i-volup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></symbol>
-    <symbol id="i-voldown" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3 9v6h4l5 4V5L7 9z"/><path d="M15.5 8.5a5 5 0 010 7"/></symbol>
-    <symbol id="i-mute" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path fill="currentColor" stroke="none" d="M3 9v6h4l5 4V5L7 9z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></symbol>
-    <symbol id="i-fwd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></symbol>
-    <symbol id="i-reload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 11-2.3-5.7M20 4v5h-5"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></symbol>
-    <symbol id="i-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
-    <symbol id="i-sback" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/></symbol>
-    <symbol id="i-sfwd" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l6 6-6 6M13 6l6 6-6 6"/></symbol>
-    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
-    <symbol id="i-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
-    <symbol id="i-globe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3.5 3.5 3.5 14.500 0 18M12 3c-3.500 3.500-3.500 14.500 0 18"/></symbol>
-    <symbol id="i-power" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v8M6.4 6.4a8 8 0 1011.2 0"/></symbol>
-    <symbol id="i-yt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="4"/><path fill="currentColor" d="M10 9.500v5l4.500-2.500z"/></symbol>
-    <symbol id="i-sys" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></symbol>
+    <symbol id="i-laptop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 20h20"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.5-4.5"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c4 5 6 8 6 11a6 6 0 11-12 0c0-3 2-6 6-11z"/></symbol>
+    <symbol id="i-leaf" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 4C10 4 5 9 5 15c0 1.500.400 3 1 4 1 .600 2.500 1 4 1 6 0 10-5 10-16zM5 20c3-5 6-8 10-11"/></symbol>
+    <symbol id="i-sprout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20v-8M12 12c0-4-3-6-7-6 0 4 3 6 7 6zM12 14c0-3 2-5 6-5 0 3-2 5-6 5z"/></symbol>
   </defs>
 </svg>
 
-<div class="wrap">
-
+<main>
   <header>
-    <a class="home" href="/" aria-label="Home hub"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg></a>
-    <div>
-      <h1>Laptop remote</h1>
-      <p class="sub">via hub proxy to 192.168.1.11:8765</p>
-    </div>
+    <h1>Home hub</h1>
+    <a class="pill-btn primary" href="/laptop"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg>Laptop</a>
   </header>
-
-  <div id="status" role="status" aria-live="polite">Ready</div>
-
-  <!-- Media -->
-  <section class="panel" id="p-media" role="tabpanel" aria-label="Media">
-    <div class="dpad">
-      <button type="button" class="dp u" data-cmd="volume_up" aria-label="Volume up"><svg class="i" aria-hidden="true"><use href="#i-volup"/></svg><span class="t">Vol +</span></button>
-      <button type="button" class="dp d" data-cmd="volume_down" aria-label="Volume down"><svg class="i" aria-hidden="true"><use href="#i-voldown"/></svg><span class="t">Vol -</span></button>
-      <button type="button" class="dp l" data-cmd="prev_track" aria-label="Previous track"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg><span class="t">Prev</span></button>
-      <button type="button" class="dp r" data-cmd="next_track" aria-label="Next track"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg><span class="t">Next</span></button>
-      <button type="button" class="dp c" data-cmd="play_pause" aria-label="Play or pause"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></button>
-    </div>
-    <div class="row c2">
-      <button type="button" class="k" data-cmd="volume_mute"><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg><span class="label">Mute</span></button>
-      <button type="button" class="k" data-cmd="stop"><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg><span class="label">Stop</span></button>
-    </div>
-  </section>
-
-  <!-- YouTube -->
-  <section class="panel" id="p-yt" role="tabpanel" aria-label="YouTube" hidden>
-    <div class="dpad">
-      <button type="button" class="dp u" data-cmd="yt_volume_up" aria-label="YouTube volume up"><svg class="i" aria-hidden="true"><use href="#i-volup"/></svg><span class="t">Vol +</span></button>
-      <button type="button" class="dp d" data-cmd="yt_volume_down" aria-label="YouTube volume down"><svg class="i" aria-hidden="true"><use href="#i-voldown"/></svg><span class="t">Vol -</span></button>
-      <button type="button" class="dp l" data-cmd="yt_seek_backward" aria-label="Back 10 seconds"><svg class="i" aria-hidden="true"><use href="#i-sback"/></svg><span class="t">-10s</span></button>
-      <button type="button" class="dp r" data-cmd="yt_seek_forward" aria-label="Forward 10 seconds"><svg class="i" aria-hidden="true"><use href="#i-sfwd"/></svg><span class="t">+10s</span></button>
-      <button type="button" class="dp c" data-cmd="yt_play_pause" aria-label="Play or pause"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></button>
-    </div>
-    <div class="row c4">
-      <button type="button" class="k" data-cmd="yt_prev"><svg class="i" aria-hidden="true"><use href="#i-prev"/></svg><span class="label">Previous</span></button>
-      <button type="button" class="k" data-cmd="yt_next"><svg class="i" aria-hidden="true"><use href="#i-next"/></svg><span class="label">Next</span></button>
-      <button type="button" class="k" data-cmd="yt_mute"><svg class="i" aria-hidden="true"><use href="#i-mute"/></svg><span class="label">Mute</span></button>
-      <button type="button" class="k" data-cmd="yt_fullscreen"><svg class="i" aria-hidden="true"><use href="#i-full"/></svg><span class="label">Fullscreen</span></button>
-    </div>
-  </section>
-
-  <!-- Browser -->
-  <section class="panel" id="p-chrome" role="tabpanel" aria-label="Browser" hidden>
-    <div class="row c3">
-      <button type="button" class="k" data-cmd="chrome_back"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span class="label">Back</span></button>
-      <button type="button" class="k" data-cmd="chrome_reload"><svg class="i" aria-hidden="true"><use href="#i-reload"/></svg><span class="label">Reload</span></button>
-      <button type="button" class="k" data-cmd="chrome_forward"><svg class="i" aria-hidden="true"><use href="#i-fwd"/></svg><span class="label">Forward</span></button>
-    </div>
-    <div class="row c3">
-      <button type="button" class="k" data-cmd="chrome_new_tab"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg><span class="label">New tab</span></button>
-      <button type="button" class="k" data-cmd="chrome_fullscreen"><svg class="i" aria-hidden="true"><use href="#i-full"/></svg><span class="label">Fullscreen</span></button>
-      <button type="button" class="k danger" data-cmd="chrome_close_tab" data-confirm><svg class="i" aria-hidden="true"><use href="#i-x"/></svg><span class="label">Close tab</span></button>
-    </div>
-    <div class="row c2">
-      <button type="button" class="k" data-cmd="chrome_open"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg><span class="label">Open Chrome</span></button>
-      <button type="button" class="k danger" data-cmd="chrome_close" data-confirm><svg class="i" aria-hidden="true"><use href="#i-power"/></svg><span class="label">Close Chrome</span></button>
-    </div>
-  </section>
-
-  <!-- System -->
-  <section class="panel" id="p-sys" role="tabpanel" aria-label="System" hidden>
-    <div class="row c2">
-      <button type="button" class="k" style="min-height:120px" data-cmd="screen_lock"><svg class="i" aria-hidden="true"><use href="#i-lock"/></svg><span class="label">Lock screen</span></button>
-      <button type="button" class="k danger" style="min-height:120px" data-cmd="sleep" data-confirm><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg><span class="label">Sleep</span></button>
-    </div>
-  </section>
-
-</div>
-
-<nav aria-label="Remote sections">
-  <div role="tablist">
-    <button type="button" class="tab" role="tab" data-tab="p-media" aria-selected="true"><span class="pill"><svg class="i" aria-hidden="true"><use href="#i-play"/></svg></span>Media</button>
-    <button type="button" class="tab" role="tab" data-tab="p-yt" aria-selected="false"><span class="pill"><svg class="i" aria-hidden="true"><use href="#i-yt"/></svg></span>YouTube</button>
-    <button type="button" class="tab" role="tab" data-tab="p-chrome" aria-selected="false"><span class="pill"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg></span>Browser</button>
-    <button type="button" class="tab" role="tab" data-tab="p-sys" aria-selected="false"><span class="pill"><svg class="i" aria-hidden="true"><use href="#i-sys"/></svg></span>System</button>
+  <div class="tools">
+    <button class="pill-btn" onclick="scan()"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>Find devices</button>
+    <button class="pill-btn" id="installBtn" onclick="install()"><svg class="i" aria-hidden="true"><use href="#i-install"/></svg>Install app</button>
   </div>
-</nav>
+  <div id="install-help" role="region" aria-label="How to install"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+
+  <div class="layout">
+    <section>
+      <h2>Lights</h2>
+      <div id="lights"><p class="note">Looking for lights…</p></div>
+      <div id="hyper-wrap" hidden>
+        <h2>HyperHDR</h2>
+        <div id="hyper"></div>
+      </div>
+    </section>
+    <aside>
+      <h2>Plant</h2>
+      <div id="plant" class="device plant"><p class="note">Loading…</p></div>
+    </aside>
+  </div>
+</main>
 
 <script>
-(function () {
-  "use strict";
+  // ---------- app install (manifest + icon, built here so the hub serves one page) ----------
 
-  var bar      = document.getElementById("status");
-  var seq      = 0;
-  var lastCmd  = "";
-  var armed    = null;
-  var armTimer = 0;
+  const ICON_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">' +
+    '<rect width="512" height="512" fill="#0f1820"/>' +
+    '<path d="M150 270 256 176 362 270V380H150z" fill="#ffc857"/>' +
+    '<rect x="232" y="312" width="48" height="68" rx="4" fill="#0f1820"/></svg>';
+  const ICON_URL = 'data:image/svg+xml,' + encodeURIComponent(ICON_SVG);
 
-  function setStatus(cls, msg) { bar.className = cls; bar.textContent = msg; }
-  function fail(msg) { setStatus("err", msg + ". Tap to retry"); }
-
-  function disarm() {
-    clearTimeout(armTimer);
-    if (armed) {
-      armed.classList.remove("armed");
-      armed.querySelector(".label").textContent = armed.getAttribute("data-label");
-      armed = null;
-    }
-  }
-  function arm(btn) {
-    disarm();
-    var label = btn.querySelector(".label");
-    btn.setAttribute("data-label", label.textContent);
-    label.textContent = "Tap to confirm";
-    btn.classList.add("armed");
-    armed = btn;
-    armTimer = setTimeout(disarm, 3000);
-  }
-
-  function showTab(id) {
-    disarm();
-    var tabs = document.querySelectorAll(".tab");
-    for (var i = 0; i < tabs.length; i++) {
-      tabs[i].setAttribute("aria-selected", tabs[i].getAttribute("data-tab") === id ? "true" : "false");
-    }
-    var panels = document.querySelectorAll(".panel");
-    for (var j = 0; j < panels.length; j++) panels[j].hidden = panels[j].id !== id;
-    try { localStorage.setItem("laptopTab", id); } catch (_) {}
-  }
   try {
-    var saved = localStorage.getItem("laptopTab");
-    if (saved && document.getElementById(saved)) showTab(saved);
-  } catch (_) {}
+    const manifest = {
+      name: 'Home hub', short_name: 'Home hub',
+      start_url: location.origin + '/', scope: location.origin + '/',
+      display: 'standalone', background_color: '#0f1820', theme_color: '#0f1820',
+      icons: [
+        { src: ICON_URL, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        { src: ICON_URL, sizes: 'any', type: 'image/svg+xml', purpose: 'maskable' }
+      ]
+    };
+    document.getElementById('manifest').href =
+      URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+  } catch (e) {}
 
-  async function send(cmd) {
-    lastCmd = cmd;
-    var id  = ++seq;
-    var ctl = new AbortController();
-    var timer = setTimeout(function () { ctl.abort(); }, 6000);
-    setStatus("busy", "Sending " + cmd + "\u2026");
+  const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/.test(navigator.userAgent);
+  const isEdge = /Edg\//.test(navigator.userAgent);
+  let installPrompt = null;
+
+  if (isStandalone) document.getElementById('installBtn').hidden = true;
+
+  // Chrome and Edge only send this on a secure (https) page.
+  addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installPrompt = e; });
+  addEventListener('appinstalled', () => { document.getElementById('installBtn').hidden = true; });
+
+  async function install() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      await installPrompt.userChoice;
+      installPrompt = null;
+      return;
+    }
+    let steps;
+    if (isIOS)          steps = 'Tap the Share button in Safari, then Add to Home Screen.';
+    else if (isAndroid) steps = 'In Chrome, open the ⋮ menu, then Install app (or Add to Home screen).';
+    else if (isEdge)    steps = 'In Edge, open the ⋯ menu, then Apps, then Install this site as an app.';
+    else                steps = 'In Chrome, open the ⋮ menu, then Cast, save and share, then Install page as app.';
+    const box = document.getElementById('install-help');
+    box.innerHTML = '<p></p>';
+    box.firstChild.textContent = steps;
+    box.classList.toggle('show');
+  }
+
+  // ---------- small helpers ----------
+
+  function showStatus(text, isError) {
+    const el = document.getElementById('status');
+    el.textContent = text;
+    el.className = isError ? 'err' : '';
+  }
+
+  async function api(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(await response.text());
+    return response;
+  }
+
+  // ---------- one card per light ----------
+  // kind: 'wiz' or 'wled'.  WiZ brightness is 10–100, WLED is 1–255.
+
+  // Dim a card and say so when its device stops answering.
+  function setOnline(card, ip, ok) {
+    card.classList.toggle('offline', !ok);
+    card.querySelector('.ip').textContent = ok ? ip : ip + ' · not responding';
+  }
+
+  // WiZ card. The hub can only fire UDP at a bulb, so after every change the
+  // card asks the bulb for its real state and shows that.
+  function lightCard(kind, ip, name) {
+    const card = document.createElement('div');
+    card.className = 'device';
+    card.innerHTML = `
+      <div class="row">
+        <div><div class="name"></div><div class="ip"></div></div>
+        <div class="seg" role="group" aria-label="Power">
+          <button class="power" data-on="1">On</button>
+          <button class="power" data-on="0">Off</button>
+        </div>
+      </div>
+      <div class="controls">
+        <svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>
+        <input type="range" aria-label="Brightness" min="10" max="100" value="100">
+        <input type="color" value="#ffffff" aria-label="Colour">
+      </div>`;
+
+    card.querySelector('.name').textContent = name;
+    card.querySelector('.ip').textContent = ip;
+    const bri = card.querySelector('input[type=range]');
+    const colour = card.querySelector('input[type=color]');
+
+    const showPower = (on) => {
+      card.querySelectorAll('.power').forEach(b => b.classList.toggle('lit', (b.dataset.on === '1') === on));
+      card.classList.toggle('on', on);
+    };
+
+    async function readState(loud) {
+      try {
+        const j = await (await api(`/api/wiz?ip=${ip}&get=state`)).json();
+        const r = j.result || {};
+        setOnline(card, ip, true);
+        if (typeof r.state === 'boolean') showPower(r.state);
+        if (num(r.dimming) != null) bri.value = Math.max(10, r.dimming);
+        if (num(r.r) != null && num(r.g) != null && num(r.b) != null && (r.r || r.g || r.b)) {
+          colour.value = rgbToHex([r.r, r.g, r.b]);
+        }
+      } catch (e) {
+        setOnline(card, ip, false);
+        if (loud) showStatus(`${name} didn’t confirm the change. Check it’s powered and on IOT_NET.`, true);
+      }
+    }
+
+    const send = (setting) =>
+      api(`/api/wiz?ip=${ip}&${setting}`)
+        .then(() => { showStatus(''); setTimeout(() => readState(true), 800); })
+        .catch(() => showStatus(`${name} didn’t respond. Check it’s powered and on IOT_NET.`, true));
+
+    card.querySelectorAll('.power').forEach(button => {
+      button.onclick = () => { showPower(button.dataset.on === '1'); send('on=' + button.dataset.on); };
+    });
+    bri.onchange = (e) => send('bri=' + e.target.value);
+    colour.onchange = (e) => send('color=' + e.target.value.slice(1));
+
+    card._refresh = () => readState(false);
+    readState(false);
+    return card;
+  }
+
+  // ---------- helpers for WLED + HyperHDR ----------
+
+  async function post(path, obj) {
+    const response = await fetch(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj)
+    });
+    if (!response.ok) throw new Error(await response.text());
+    return response;
+  }
+  function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function rgbToHex(c) { return '#' + c.map(v => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0')).join(''); }
+  function fillSelect(sel, items, placeholder) {
+    sel.replaceChildren();
+    if (placeholder) { const o = el('option', null, placeholder); o.value = ''; sel.append(o); }
+    items.forEach(([value, label]) => { const o = el('option', null, label); o.value = value; sel.append(o); });
+  }
+
+  // ---------- WLED card: power, brightness, colour, effect, palette, speed, intensity, presets ----------
+
+  function wledCard(ip, name) {
+    const card = document.createElement('div');
+    card.className = 'device';
+    card.innerHTML = `
+      <div class="row">
+        <div><div class="name"></div><div class="ip"></div></div>
+        <div class="seg" role="group" aria-label="Power">
+          <button class="power" data-on="1">On</button>
+          <button class="power" data-on="0">Off</button>
+        </div>
+      </div>
+      <div class="controls">
+        <svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>
+        <input type="range" data-k="bri" aria-label="Brightness" min="1" max="255" value="128">
+        <input type="color" data-k="col" value="#ffffff" aria-label="Colour">
+      </div>
+      <details class="more">
+        <summary>Effects &amp; presets</summary>
+        <label class="field"><span>Effect</span><select data-k="fx"></select></label>
+        <label class="field"><span>Palette</span><select data-k="pal"></select></label>
+        <label class="field"><span>Preset</span><select data-k="ps"></select></label>
+        <label class="field"><span>Speed</span><input type="range" data-k="sx" min="0" max="255" value="128"></label>
+        <label class="field"><span>Intensity</span><input type="range" data-k="ix" min="0" max="255" value="128"></label>
+      </details>`;
+    card.querySelector('.name').textContent = name;
+    card.querySelector('.ip').textContent = ip;
+
+    const q = (k) => card.querySelector('[data-k=' + k + ']');
+    const url = `/api/wled?ip=${ip}`;
+    let state = null, listsLoaded = false;
+
+    const send = (obj) =>
+      post(url, obj).then(() => showStatus(''))
+        .catch(() => showStatus(`${name} didn’t respond. Check it’s powered and the IP in the hub code is right.`, true));
+
+    const showPower = (on) => {
+      card.querySelectorAll('.power').forEach(b => b.classList.toggle('lit', (b.dataset.on === '1') === on));
+      card.classList.toggle('on', on);
+    };
+
+    // Copy WLED's current state onto the controls.
+    function apply() {
+      if (!state) return;
+      const seg = (state.seg && state.seg[0]) || {};
+      showPower(!!state.on);
+      if (num(state.bri) != null) q('bri').value = state.bri;
+      if (seg.col && seg.col[0]) q('col').value = rgbToHex(seg.col[0]);
+      if (num(seg.sx) != null) q('sx').value = seg.sx;
+      if (num(seg.ix) != null) q('ix').value = seg.ix;
+      if (num(seg.fx) != null) q('fx').value = seg.fx;
+      if (num(seg.pal) != null) q('pal').value = seg.pal;
+      q('ps').value = state.ps > 0 ? state.ps : '';
+    }
+
+    async function readState() {
+      try { state = await (await api(url + '&get=state')).json(); setOnline(card, ip, true); apply(); }
+      catch (e) { setOnline(card, ip, false); }
+    }
+
+    // Effect / palette / preset lists are big, so load them only when the section is opened.
+    async function loadLists() {
+      if (listsLoaded) return;
+      listsLoaded = true;
+      try {
+        const fx = await (await api(url + '&get=effects')).json();
+        fillSelect(q('fx'), fx.map((n, i) => [i, n]).filter(p => !/^(RSVD|-)/.test(p[1])));
+        const pal = await (await api(url + '&get=palettes')).json();
+        fillSelect(q('pal'), pal.map((n, i) => [i, n]));
+      } catch (e) { listsLoaded = false; }
+      try {
+        const ps = await (await api(url + '&get=presets')).json();
+        const items = Object.entries(ps).filter(([id, p]) => id !== '0' && p && p.n).map(([id, p]) => [id, p.n]);
+        fillSelect(q('ps'), items, items.length ? 'Choose a preset…' : 'No presets saved');
+      } catch (e) { fillSelect(q('ps'), [], 'Presets unavailable'); }
+      apply();
+    }
+    card.querySelector('details').addEventListener('toggle', (e) => { if (e.target.open) loadLists(); });
+
+    card.querySelectorAll('.power').forEach(b => {
+      b.onclick = () => { const on = b.dataset.on === '1'; showPower(on); send({ on: on }); };
+    });
+    q('bri').onchange = (e) => send({ bri: +e.target.value });
+    q('col').onchange = (e) => send({ on: true, seg: [{ col: [hexToRgb(e.target.value)] }] });
+    q('fx').onchange  = (e) => send({ on: true, seg: [{ fx: +e.target.value }] });
+    q('pal').onchange = (e) => send({ seg: [{ pal: +e.target.value }] });
+    q('sx').onchange  = (e) => send({ seg: [{ sx: +e.target.value }] });
+    q('ix').onchange  = (e) => send({ seg: [{ ix: +e.target.value }] });
+    q('ps').onchange  = (e) => { if (e.target.value !== '') send({ ps: +e.target.value }).then(() => setTimeout(readState, 600)); };
+
+    card._refresh = readState;
+    readState();
+    return card;
+  }
+
+  // ---------- HyperHDR card: LED output, brightness, colour, effects, HDR, components ----------
+
+  const HYPER_PRIORITY = 50;   // our colours/effects sit at this priority; "Back to video" clears it
+
+  function hyperCard(box, info) {
+    box.className = 'device';
+    box.innerHTML = `
+      <div class="row">
+        <div><div class="name"></div><div class="ip"></div></div>
+        <div class="seg" role="group" aria-label="LED output">
+          <button class="power" data-on="1">On</button>
+          <button class="power" data-on="0">Off</button>
+        </div>
+      </div>
+      <div class="controls">
+        <svg class="i" aria-hidden="true"><use href="#i-sun"/></svg>
+        <input type="range" data-k="bri" aria-label="Brightness" min="0" max="100" value="100">
+        <input type="color" data-k="col" value="#ff8800" aria-label="Static colour">
+      </div>
+      <div class="btns">
+        <button class="pill-btn small" data-a="clear">Back to video</button>
+        <button class="pill-btn small" data-a="clearall">Clear all</button>
+      </div>
+      <details class="more">
+        <summary>Effects &amp; components</summary>
+        <label class="field"><span>Effect</span><select data-k="fx"></select></label>
+        <label class="toggle"><span>HDR tone mapping</span><input type="checkbox" data-k="hdr"></label>
+        <div data-k="comps"></div>
+      </details>
+      <p class="note" data-k="msg" hidden></p>`;
+    box.querySelector('.name').textContent = info.name;
+    box.querySelector('.ip').textContent = info.ip;
+
+    const q = (k) => box.querySelector('[data-k=' + k + ']');
+    const rpc = (cmd) => post('/api/hyperhdr', cmd).then(r => r.json());
+    const run = (cmd) =>
+      rpc(cmd).then(j => { if (j.success === false) throw new Error(j.error || 'failed'); showStatus(''); return j; })
+        .catch(() => showStatus(`${info.name} didn’t accept that. Check HyperHDR is running and API authentication is off.`, true));
+
+    const showPower = (on) => box.querySelectorAll('.power')
+      .forEach(b => b.classList.toggle('lit', (b.dataset.on === '1') === on));
+
+    function setComponent(name, enabled) {
+      return run({ command: 'componentstate', componentstate: { component: name, state: enabled } });
+    }
+
+    async function refresh() {
+      try {
+        const j = await rpc({ command: 'serverinfo' });
+        const d = j.info || {};
+        q('msg').hidden = true;
+
+        const comps = d.components || [];
+        const led = comps.find(c => c.name === 'LEDDEVICE');
+        if (led) showPower(!!led.enabled);
+
+        const adj = d.adjustment && d.adjustment[0];
+        if (adj && num(adj.brightness) != null) q('bri').value = adj.brightness;
+
+        if (d.effects) {
+          const names = d.effects.map(e => e.name).sort();
+          fillSelect(q('fx'), names.map(n => [n, n]), 'Choose an effect…');
+        }
+        if ('videomodehdr' in d) q('hdr').checked = !!d.videomodehdr;
+
+        const list = q('comps');
+        list.replaceChildren();
+        comps.filter(c => c.name !== 'ALL').forEach(c => {
+          const row = el('label', 'toggle');
+          const box2 = document.createElement('input');
+          box2.type = 'checkbox'; box2.checked = !!c.enabled;
+          box2.onchange = () => setComponent(c.name, box2.checked).then(() => { if (c.name === 'LEDDEVICE') showPower(box2.checked); });
+          row.append(el('span', null, humanize(c.name)), box2);
+          list.append(row);
+        });
+      } catch (e) {
+        const m = q('msg');
+        m.textContent = 'HyperHDR isn’t answering. Check it’s running and the IP in the hub code is right.';
+        m.hidden = false;
+      }
+    }
+
+    box.querySelectorAll('.power').forEach(b => {
+      b.onclick = () => { const on = b.dataset.on === '1'; showPower(on); setComponent('LEDDEVICE', on); };
+    });
+    q('bri').onchange = (e) => run({ command: 'adjustment', adjustment: { brightness: +e.target.value } });
+    q('col').onchange = (e) => run({ command: 'color', color: hexToRgb(e.target.value), priority: HYPER_PRIORITY, origin: 'Home hub' });
+    q('fx').onchange  = (e) => { if (e.target.value) run({ command: 'effect', effect: { name: e.target.value }, priority: HYPER_PRIORITY, origin: 'Home hub' }); };
+    q('hdr').onchange = (e) => run({ command: 'videomodehdr', HDR: e.target.checked ? 1 : 0 });
+    box.querySelector('[data-a=clear]').onclick    = () => run({ command: 'clear', priority: HYPER_PRIORITY });
+    box.querySelector('[data-a=clearall]').onclick = () => run({ command: 'clearall' });
+    box.querySelector('details').addEventListener('toggle', (e) => { if (e.target.open) refresh(); });
+
+    refresh();
+    setInterval(refresh, 60000);   // keep the switches in step with HyperHDR itself
+  }
+
+  // ---------- load the device list ----------
+
+  let hyperStarted = false;
+
+  async function loadLights() {
+    const box = document.getElementById('lights');
     try {
-      var r = await fetch("/api/laptop", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ cmd: cmd }),
-        signal: ctl.signal
-      });
-      var data = {};
-      try { data = await r.json(); } catch (_) {}
-      if (id !== seq) return;
-      if (data.ok) setStatus("ok", "Sent: " + cmd);
-      else fail(data.error || "Laptop replied with an error (" + r.status + ")");
+      const devices = await (await api('/api/devices')).json();
+      box.innerHTML = '';
+      devices.wled.forEach(d => box.append(wledCard(d.ip, d.name)));
+      devices.wiz.forEach((ip, i) => box.append(lightCard('wiz', ip, 'WiZ light ' + (i + 1))));
+
+      if (box.children.length === 0) {
+        box.innerHTML = '<p class="note">No lights found. Add your WLED devices in the hub code, or check WiZ bulbs are on IOT_NET, then tap Find devices.</p>';
+      }
+
+      if (devices.hyperhdr && !hyperStarted) {
+        hyperStarted = true;
+        document.getElementById('hyper-wrap').hidden = false;
+        hyperCard(document.getElementById('hyper'), devices.hyperhdr);
+      }
     } catch (e) {
-      if (id !== seq) return;
-      fail(e.name === "AbortError"
-        ? "Hub did not respond. Check you are on the right network"
-        : "Cannot reach hub (" + e.message + ")");
-    } finally {
-      clearTimeout(timer);
+      showStatus('Can’t reach the hub. Check your phone is on IOT_NET.', true);
     }
   }
 
-  document.addEventListener("click", function (e) {
-    var tab = e.target.closest("button[data-tab]");
-    if (tab) { showTab(tab.getAttribute("data-tab")); return; }
-    var btn = e.target.closest("button[data-cmd]");
-    if (!btn) return;
-    if (btn.hasAttribute("data-confirm") && armed !== btn) { arm(btn); return; }
-    disarm();
-    if (navigator.vibrate) navigator.vibrate(10);
-    send(btn.getAttribute("data-cmd"));
-  });
-  bar.addEventListener("click", function () {
-    if (bar.className === "err" && lastCmd) send(lastCmd);
-  });
-  document.addEventListener("contextmenu", function (e) {
-    if (e.target.closest("button")) e.preventDefault();
-  });
-})();
+  async function scan() {
+    showStatus('Searching for devices…');
+    try { await api('/api/scan'); showStatus(''); }
+    catch (e) { showStatus('Search failed. Try again in a moment.', true); }
+    loadLights();
+  }
+
+  // ---------- plant monitor ----------
+  // Turns the sensor's readings into plain-language messages.
+  // Unknown JSON is still shown as a simple list; anything else as plain text.
+
+  const DRY_BELOW_PERCENT = 35;     // soil bar turns amber under this
+  const LOW_BATTERY_PERCENT = 20;   // battery bar turns red at or under this
+
+  // Timing for the "awake / resting" countdown. Restarted only when the
+  // sensor sends a new reading, so a repeated old reading doesn't reset it.
+  let plantTiming = { sample: null, remaining: null, t0: 0, active: 0, sleep: 0 };
+  let lastPlant = null;   // last reading received, kept while the sensor is asleep
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null) node.textContent = text;
+    return node;
+  }
+
+  function icon(id) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(ns, 'use');
+    use.setAttribute('href', '#' + id);
+    svg.append(use);
+    return svg;
+  }
+
+  function num(v) { return (typeof v === 'number' && isFinite(v)) ? v : null; }
+
+  function humanize(key) {
+    const s = String(key).replace(/_/g, ' ').toLowerCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  // "3:45 PM", or "Mon 3:45 PM" if it isn't today.
+  function clockTime(ms) {
+    const d = new Date(ms);
+    const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === new Date().toDateString()
+      ? t : d.toLocaleDateString([], { weekday: 'short' }) + ' ' + t;
+  }
+
+  function fmtDuration(sec) {
+    sec = Math.max(0, Math.round(sec));
+    if (sec < 60) return sec + ' s';
+    const m = Math.floor(sec / 60), s = sec % 60;
+    if (m < 60) return s ? m + ' min ' + s + ' s' : m + ' min';
+    const h = Math.floor(m / 60), mm = m % 60;
+    return mm ? h + ' h ' + mm + ' min' : h + ' h';
+  }
+
+  // What the big message at the top of the card says.
+  function plantState(d) {
+    const pct = num(d.soil_percent);
+    const code = String(d.plant_status || '').toUpperCase();
+
+    if (d.watering_required === true) {
+      return { cls: 'warn', icon: 'i-drop', label: 'Needs water',
+               sub: pct != null ? 'The soil is dry (' + Math.round(pct) + '%). Give the plant a drink.'
+                                : 'The soil is dry. Give the plant a drink.' };
+    }
+    if (code === '' || code === 'OK' || code === 'GOOD' || code === 'HEALTHY') {
+      return { cls: '', icon: 'i-leaf', label: 'Looking good', sub: 'The plant has enough water.' };
+    }
+    if (code === 'CHECK_SOIL') {
+      return { cls: 'warn', icon: 'i-search', label: 'Check the soil',
+               sub: 'Take a quick look to see if it needs water.' };
+    }
+    return { cls: 'warn', icon: 'i-sprout', label: humanize(code), sub: '' };
+  }
+
+  function barRow(label, pct, fillClass, hint, hintIsLow) {
+    const value = Math.max(0, Math.min(100, Math.round(pct)));
+    const wrap = el('div', 'moisture-bar-wrap');
+
+    const top = el('div', 'bar-label');
+    top.append(label, el('span', null, value + '%'));
+
+    const bar = el('div', 'moisture-bar');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', label);
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', '100');
+    bar.setAttribute('aria-valuenow', String(value));
+
+    const fill = el('div', 'moisture-bar-fill' + (fillClass ? ' ' + fillClass : ''));
+    fill.style.width = value + '%';
+    bar.append(fill);
+
+    wrap.append(top, bar);
+    if (hint) wrap.append(el('div', 'bar-hint' + (hintIsLow ? ' low' : ''), hint));
+    return wrap;
+  }
+
+  function renderPlant(box, d, offline) {
+    const parts = [];
+
+    if (d.device) parts.push(el('div', 'ip plant-id', 'Sensor ' + d.device));
+    if (offline) parts.push(el('p', 'note', 'The sensor isn’t answering right now (it may be asleep). Showing its last reading.'));
+
+    // 1. Big message
+    const state = plantState(d);
+    const status = el('div', 'plant-status' + (state.cls ? ' ' + state.cls : ''));
+    const words = el('div');
+    words.append(el('div', 'ps-label', state.label));
+    if (state.sub) words.append(el('div', 'ps-sub', state.sub));
+    const badge = el('div', 'ps-icon');
+    badge.append(icon(state.icon));
+    status.append(badge, words);
+    parts.push(status);
+
+    // 2. Soil moisture
+    const soil = num(d.soil_percent);
+    if (soil != null) {
+      const dry = d.watering_required === true || soil < DRY_BELOW_PERCENT;
+      parts.push(barRow('Soil moisture', soil, dry ? 'dry' : '', '', false));
+    } else {
+      parts.push(el('p', 'note', 'No soil reading yet.'));
+    }
+
+    // 3. Battery
+    const battery = num(d.battery_percent);
+    if (battery != null) {
+      const low = battery <= LOW_BATTERY_PERCENT;
+      parts.push(barRow('Battery', battery, low ? 'low' : '',
+        low ? 'Battery is low. Recharge it soon so the sensor keeps reporting.' : '', low));
+    }
+
+    // 4. Air readings, only if the sensor actually sent them
+    const temp = num(d.temperature), humid = num(d.humidity);
+    if (temp != null || humid != null) {
+      const list = el('dl');
+      if (temp != null)  list.append(el('dt', null, 'Temperature'),  el('dd', null, (Math.round(temp * 10) / 10) + ' °C'));
+      if (humid != null) list.append(el('dt', null, 'Air humidity'), el('dd', null, Math.round(humid) + '%'));
+      parts.push(list);
+    }
+
+    if (d.sensor_valid === false) {
+      parts.push(el('p', 'note', 'The sensor reported a problem, so these numbers may be off.'));
+    }
+
+    // 5. Awake / resting countdown
+    const remaining = num(d.server_active_seconds_remaining);
+    const sleep = num(d.sleep_cycle_seconds);
+    if (plantTiming.sample !== d.sample || plantTiming.remaining !== remaining || !plantTiming.t0) {
+      plantTiming = { sample: d.sample, remaining: remaining, t0: Date.now(),
+                      active: remaining || 0, sleep: sleep || 0 };
+    }
+    if (remaining != null || sleep != null) {
+      const next = el('div', 'plant-next');
+      const label = el('div'); label.id = 'pn-label';
+      const time = el('span'); time.id = 'pn-time';
+      next.append(label, time);
+      const foot = el('div', 'plant-foot'); foot.id = 'pn-foot';
+      parts.push(next, foot);
+    }
+
+    box.replaceChildren(...parts);
+    tickPlant();
+  }
+
+  // Runs every second so the countdown moves between refreshes.
+  // The sensor is online for `active` seconds, then asleep for `sleep` seconds.
+  function tickPlant() {
+    const label = document.getElementById('pn-label');
+    const time = document.getElementById('pn-time');
+    const foot = document.getElementById('pn-foot');
+    if (!label || !time || !foot || !plantTiming.t0) return;
+
+    const elapsed = (Date.now() - plantTiming.t0) / 1000;
+    const awake = plantTiming.active, cycle = plantTiming.active + plantTiming.sleep;
+    const backAt = clockTime(plantTiming.t0 + cycle * 1000);
+
+    if (elapsed < awake) {
+      label.textContent = 'Sensor is online';
+      time.textContent = 'Sleeps in ' + fmtDuration(awake - elapsed);
+      time.className = 'countdown-active';
+      foot.textContent = 'Then it will be back online around ' + backAt + '.';
+    } else if (elapsed < cycle) {
+      label.textContent = 'Sensor is asleep';
+      time.textContent = 'Online in ' + fmtDuration(cycle - elapsed);
+      time.className = 'countdown-sleeping';
+      foot.textContent = 'Back online around ' + backAt + '.';
+    } else {
+      label.textContent = 'Sensor should be online';
+      time.textContent = 'Checking…';
+      time.className = 'countdown-sleeping';
+      foot.textContent = 'Waiting for it to answer. This can take a minute.';
+    }
+  }
+
+  async function loadPlant() {
+    const box = document.getElementById('plant');
+    try {
+      const text = await (await api('/api/plant')).text();
+
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) {}
+
+      if (data && typeof data === 'object' && ('soil_percent' in data || 'plant_status' in data)) {
+        lastPlant = data;
+        renderPlant(box, data, false);
+      } else if (data && typeof data === 'object') {
+        // Unfamiliar readings: show each one with a readable name.
+        const list = document.createElement('dl');
+        for (const [key, value] of Object.entries(data)) {
+          list.append(el('dt', null, humanize(key)), el('dd', null, value === null ? '–' : String(value)));
+        }
+        box.replaceChildren(list);
+      } else {
+        const plain = new DOMParser().parseFromString(text, 'text/html').body.textContent;
+        box.textContent = plain.trim() || 'No readings yet.';
+      }
+    } catch (e) {
+      if (lastPlant) {
+        renderPlant(box, lastPlant, true);   // sensor is asleep: keep showing the last reading
+      } else {
+        box.innerHTML = '<p class="note">Plant monitor isn’t set up or isn’t responding. Set PLANT_URL in the hub code.</p>';
+      }
+    }
+  }
+
+  loadLights();
+  loadPlant();
+  // keep every light card in step with the real device (also catches changes made elsewhere)
+  setInterval(() => document.querySelectorAll('#lights .device').forEach(c => c._refresh && c._refresh()), 30000);
+  setInterval(loadPlant, 30000);   // refresh plant readings every 30 s
+  setInterval(tickPlant, 1000);    // move the countdown every second
 </script>
 </body>
 </html>
